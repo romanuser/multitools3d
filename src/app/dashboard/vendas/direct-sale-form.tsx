@@ -3,14 +3,16 @@
 import { ordenarCarreteis, rotuloCarretel } from "@/lib/filament/rotulo";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { createDirectSale } from "@/lib/sales/actions";
+import { createDirectSale, editDirectSale } from "@/lib/sales/actions";
 import {
   ON_CREDIT,
   PAID_NOW_METHODS,
   PAYMENT_LINK,
   paymentLabel,
+  type DirectSaleInput,
   type SaleItemInput,
 } from "@/lib/sales/types";
+import type { QuotePattern } from "@/lib/quotes/types";
 import { estimateProduct, type EstimateFilament } from "@/lib/sales/estimate";
 import { calcPrice, DEFAULT_PRICE_PARAMS, type PriceParams } from "@/lib/quotes/calc";
 import { savePricingParams } from "@/lib/quotes/pricing-actions";
@@ -50,7 +52,16 @@ type Line = {
   grams: string;
   timeMin: string;
   saveAsProduct: boolean;
+  extras: { filamentStockId: string; grams: string }[];   // item manual: cores além da principal
 };
+
+// "120 g" → 120 · "2h30" / "2 h 30 min" / "45 min" → minutos
+const numDe = (t: string | null) => { const m = String(t ?? "").replace(",", ".").match(/\d+(\.\d+)?/); return m ? Number(m[0]) : 0; };
+function minutosDe(t: string | null) {
+  const s = String(t ?? "").toLowerCase(); const h = s.match(/(\d+)\s*h/); const m = s.match(/(\d+)\s*(min|m\b)/) || s.match(/h\s*(\d+)/);
+  const total = (h ? Number(h[1]) * 60 : 0) + (m ? Number(m[1]) : 0);
+  return total || (/^\s*\d+\s*$/.test(s) ? Number(s) : 0);
+}
 
 const money = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const toNumber = (v: string) => {
@@ -71,33 +82,73 @@ export function DirectSaleForm({
   printers,
   hasInfinitepay,
   pricingParams = DEFAULT_PRICE_PARAMS,
+  patterns = [],
+  editing,
+  startAsQuote = false,
 }: {
   products: SaleProduct[];
   filaments: EstimateFilament[];
   printers: Printer[];
   hasInfinitepay: boolean;
   pricingParams?: PriceParams;
+  patterns?: QuotePattern[];
+  // edição de um orçamento ou de uma venda ainda não paga
+  editing?: { saleId: string; number: string; fase: "orcamento" | "venda"; initial: DirectSaleInput };
+  startAsQuote?: boolean;
 }) {
   const router = useRouter();
+  const init = editing?.initial;
 
-  const [customer, setCustomer] = useState({ name: "", phone: "", document: "", email: "", address: "" });
-  const [lines, setLines] = useState<Line[]>([]);
+  // item salvo (rascunho) → linha do formulário
+  function toLine(item: SaleItemInput): Line {
+    const extras = (item.extras ?? []).map((e) => ({ filamentStockId: e.filamentStockId ?? "", grams: String(e.grams ?? "") }));
+    const extrasG = (item.extras ?? []).reduce((s, e) => s + Number(e.grams || 0), 0);
+    const catalog = !!item.productId && products.some((p) => p.id === item.productId);
+    return {
+      key: newKey(),
+      kind: catalog ? "catalog" : "manual",
+      productId: catalog ? item.productId! : null,
+      color: item.color ?? "",
+      description: item.description,
+      quantity: String(item.quantity),
+      unitPrice: String(item.unitPrice),
+      priceTouched: true,
+      filamentStockId: item.filamentStockId ?? "",
+      grams: item.grams ? String(Math.max(0, Number(item.grams) - extrasG)) : "",
+      timeMin: item.timeMin ? String(item.timeMin) : "",
+      saveAsProduct: !catalog && !!item.saveAsProduct,
+      extras,
+    };
+  }
+
+  // Venda ou orçamento (o orçamento só vira venda quando o cliente aprova pelo link)
+  const [modo, setModo] = useState<"venda" | "orcamento">(editing ? editing.fase : startAsQuote ? "orcamento" : "venda");
+  const isQuote = modo === "orcamento";
+  const editingSale = editing?.fase === "venda";
+  const [validityDays, setValidityDays] = useState(String(init?.quote?.validityDays ?? 7));
+  const [payDays, setPayDays] = useState(String(init?.quote?.payDays ?? 3));
+  const [quotePay, setQuotePay] = useState<"link" | "combinar">(
+    init ? (init.paymentMethod === PAYMENT_LINK ? "link" : "combinar") : hasInfinitepay ? "link" : "combinar"
+  );
+
+  const [customer, setCustomer] = useState(init?.customer ?? { name: "", phone: "", document: "", email: "", address: "" });
+  const [lines, setLines] = useState<Line[]>(() => (init ? init.items.map(toLine) : []));
   const [pickProductId, setPickProductId] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState("pix");
-  const [discount, setDiscount] = useState("");
-  const [notes, setNotes] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState(init && init.paymentMethod !== PAYMENT_LINK ? init.paymentMethod : "pix");
+  const [discount, setDiscount] = useState(init?.discount ? String(init.discount) : "");
+  const [notes, setNotes] = useState(init?.notes ?? "");
   // Recebimento: "manual" (o vendedor dá a baixa — na hora ou depois, no
   // fiado) ou "link" (link de cobrança, baixa automática quando pagar).
-  const [settlement, setSettlement] = useState<"manual" | "link">("manual");
-  const [dueDate, setDueDate] = useState(() => inDays(30));
-  const [linkDueDate, setLinkDueDate] = useState(() => inDays(3));
+  const [settlement, setSettlement] = useState<"manual" | "link">(init?.paymentMethod === PAYMENT_LINK ? "link" : "manual");
+  const [dueDate, setDueDate] = useState(() => init?.credit?.dueDate ?? inDays(30));
+  const [linkDueDate, setLinkDueDate] = useState(() => init?.credit?.dueDate ?? inDays(3));
   const [downPayment, setDownPayment] = useState("");
   const [downPaymentMethod, setDownPaymentMethod] = useState("pix");
   const onCredit = settlement === "manual" && paymentMethod === ON_CREDIT;
   const byLink = settlement === "link";
   const effectiveMethod = byLink ? PAYMENT_LINK : paymentMethod;
-  const [sendToQueue, setSendToQueue] = useState(true);
-  const [manualPrinterId, setManualPrinterId] = useState(printers[0]?.id ?? "");
+  const [sendToQueue, setSendToQueue] = useState(init?.sendToQueue ?? true);
+  const [manualPrinterId, setManualPrinterId] = useState(init ? init.manualPrinterId ?? "" : printers[0]?.id ?? "");
   const [showParams, setShowParams] = useState(false);
   // Mesmos parâmetros salvos no Orçamento (consumo, kWh, mão de obra,
   // custos fixos, margem) — dá pra ajustar só nesta venda ou salvar.
@@ -157,9 +208,13 @@ export function DirectSaleForm({
             hasRecipe = est.hasRecipe && !!product.print_printer_id;
           }
         } else {
-          grams = toNumber(line.grams);
-          const perKg = Number(filaments.find((f) => f.id === line.filamentStockId)?.cost_per_kg || 0);
-          filamentCost = (grams / 1000) * perKg;
+          // cor principal + outras cores: cada uma com o preço do kg do seu carretel
+          const cores = [{ filamentStockId: line.filamentStockId, grams: line.grams }, ...line.extras];
+          for (const c of cores) {
+            const g = toNumber(c.grams);
+            grams += g;
+            filamentCost += (g / 1000) * Number(filaments.find((f) => f.id === c.filamentStockId)?.cost_per_kg || 0);
+          }
           timeMin = line.timeMin ? toNumber(line.timeMin) : null;
         }
         const price = calcPrice(filamentCost, (timeMin || 0) / 60, priceParams);
@@ -208,8 +263,28 @@ export function DirectSaleForm({
         grams: "",
         timeMin: "",
         saveAsProduct: false,
+        extras: [],
       },
     ]);
+    setPickProductId("");
+  }
+
+  // padrão salvo (antiga aba Orçamentos): vira item manual + acessórios
+  function addPattern(patternId: string) {
+    const pt = patterns.find((p) => p.id === patternId);
+    if (!pt) return;
+    const novos: Line[] = [
+      {
+        key: newKey(), kind: "manual", productId: null, color: "", description: pt.name, quantity: "1", unitPrice: "", priceTouched: false,
+        filamentStockId: filaments[0]?.id ?? "", grams: numDe(pt.weight) ? String(numDe(pt.weight)) : "",
+        timeMin: minutosDe(pt.production_time) ? String(minutosDe(pt.production_time)) : "", saveAsProduct: false, extras: [],
+      },
+      ...(pt.accessories ?? []).map((a) => ({
+        key: newKey(), kind: "manual" as const, productId: null, color: "", description: a.name, quantity: "1", unitPrice: String(a.unitPrice),
+        priceTouched: true, filamentStockId: "", grams: "", timeMin: "", saveAsProduct: false, extras: [],
+      })),
+    ];
+    setLines((prev) => [...prev, ...novos]);
     setPickProductId("");
   }
 
@@ -229,6 +304,7 @@ export function DirectSaleForm({
         grams: "",
         timeMin: "",
         saveAsProduct: true,
+        extras: [],
       },
     ]);
   }
@@ -244,6 +320,8 @@ export function DirectSaleForm({
       return;
     }
     setStatus({ kind: "saving" });
+    const validade = Math.max(1, Math.round(toNumber(validityDays) || 7));
+    const prazo = Math.max(1, Math.round(toNumber(payDays) || 3));
 
     const items: SaleItemInput[] = lines.map((line, i) => ({
       kind: line.kind,
@@ -256,31 +334,44 @@ export function DirectSaleForm({
       grams: computed[i].grams,
       timeMin: computed[i].timeMin,
       filamentStockId: line.kind === "manual" ? line.filamentStockId || null : null,
+      extras: line.kind === "manual" && line.extras.length
+        ? line.extras.map((e) => ({ filamentStockId: e.filamentStockId || null, grams: toNumber(e.grams) }))
+        : undefined,
       saveAsProduct: line.kind === "manual" ? line.saveAsProduct : false,
     }));
 
-    const result = await createDirectSale({
+    const dados: DirectSaleInput = {
       customer,
       items,
       discount: discountValue,
-      paymentMethod: effectiveMethod,
+      paymentMethod: isQuote ? (quotePay === "link" ? PAYMENT_LINK : ON_CREDIT) : effectiveMethod,
       downPaymentMethod,
       notes,
       sendToQueue,
       manualPrinterId: manualPrinterId || null,
-      credit: byLink
-        ? { dueDate: linkDueDate, downPayment: 0 }
-        : onCredit
-          ? { dueDate, downPayment: downPaymentValue }
-          : undefined,
-    });
+      credit: isQuote
+        ? undefined
+        : byLink
+          ? { dueDate: linkDueDate, downPayment: 0 }
+          : onCredit
+            ? { dueDate, downPayment: downPaymentValue }
+            : undefined,
+      quote: isQuote ? { validityDays: validade, payDays: prazo } : undefined,
+    };
+    const result: { error?: string; saleId?: string; queued?: number; notQueued?: number } = editing
+      ? await editDirectSale(editing.saleId, dados)
+      : await createDirectSale(dados);
 
     if (result.error || !result.saleId) {
-      setStatus({ kind: "error", message: result.error || "Não consegui registrar a venda." });
+      setStatus({ kind: "error", message: result.error || "Não consegui registrar." });
+      return;
+    }
+    if (editing) {
+      router.push(`/dashboard/comprovantes/venda/${result.saleId}?editado=1`);
       return;
     }
     const query = new URLSearchParams({ nova: "1" });
-    if (sendToQueue) {
+    if (sendToQueue && !isQuote) {
       query.set("fila", String(result.queued ?? 0));
       query.set("semfila", String(result.notQueued ?? 0));
     }
@@ -393,8 +484,8 @@ export function DirectSaleForm({
                   {paramsChanged
                     ? "Valores alterados só nesta venda."
                     : paramsSave.kind === "saved"
-                      ? "Salvo! O Orçamento também passa a usar esses valores."
-                      : "Mesmos valores salvos no Orçamento. Mão de obra e custos fixos são por unidade."}
+                      ? "Salvo! Vendas e orçamentos passam a usar esses valores."
+                      : "Seus valores salvos. Mão de obra e custos fixos são por unidade."}
                 </p>
                 {paramsChanged && (
                   <button
@@ -524,6 +615,52 @@ export function DirectSaleForm({
                     </label>
                   </div>
 
+                  {line.kind === "manual" && (
+                    <div className="mt-2 space-y-2">
+                      {line.extras.map((ex, k) => (
+                        <div key={k} className="grid grid-cols-[1fr_110px_auto] gap-2 items-end">
+                          <label className="block">
+                            <span className="block text-xs text-ink-muted mb-1">Cor {k + 2}</span>
+                            <select
+                              value={ex.filamentStockId}
+                              onChange={(e) => updateLine(line.key, { extras: line.extras.map((x, j) => (j === k ? { ...x, filamentStockId: e.target.value } : x)) })}
+                              className="input"
+                            >
+                              <option value="">Sem filamento do estoque</option>
+                              {ordenarCarreteis(filaments.filter((f) => f.status !== "acabado" || f.id === ex.filamentStockId)).map((f) => (
+                                <option key={f.id} value={f.id}>{rotuloCarretel(f)}</option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="block">
+                            <span className="block text-xs text-ink-muted mb-1">Gramas / un.</span>
+                            <input
+                              value={ex.grams}
+                              onChange={(e) => updateLine(line.key, { extras: line.extras.map((x, j) => (j === k ? { ...x, grams: e.target.value } : x)) })}
+                              inputMode="decimal"
+                              className="input font-spec"
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => updateLine(line.key, { extras: line.extras.filter((_, j) => j !== k) })}
+                            aria-label={`Remover cor ${k + 2}`}
+                            className="text-ink-muted hover:text-danger p-2"
+                          >
+                            <Icon name="close" size={14} />
+                          </button>
+                        </div>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => updateLine(line.key, { extras: [...line.extras, { filamentStockId: "", grams: "" }] })}
+                        className="text-xs text-amber hover:underline underline-offset-2"
+                      >
+                        + Outra cor de filamento
+                      </button>
+                    </div>
+                  )}
+
                   <div className="mt-3 pt-3 border-t border-line/70 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
                     <span className="text-ink-muted">
                       Custo/un. <span className="font-spec text-ink">{money(c.price.production)}</span>
@@ -579,8 +716,10 @@ export function DirectSaleForm({
             <select
               value={pickProductId}
               onChange={(e) => {
-                setPickProductId(e.target.value);
-                if (e.target.value) addCatalog(e.target.value);
+                const v = e.target.value;
+                setPickProductId(v);
+                if (v.startsWith("padrao:")) addPattern(v.slice(7));
+                else if (v) addCatalog(v);
               }}
               className="input sm:flex-1"
               aria-label="Adicionar produto do catálogo"
@@ -597,6 +736,13 @@ export function DirectSaleForm({
                     ))}
                 </optgroup>
               ))}
+              {patterns.filter((p) => p.active !== false).length > 0 && (
+                <optgroup label="Padrões salvos">
+                  {patterns.filter((p) => p.active !== false).map((p) => (
+                    <option key={p.id} value={`padrao:${p.id}`}>{p.name}</option>
+                  ))}
+                </optgroup>
+              )}
             </select>
             <button
               type="button"
@@ -616,6 +762,87 @@ export function DirectSaleForm({
 
       {/* ---------------- Resumo e pagamento ---------------- */}
       <aside className="border border-line bg-surface rounded-2xl p-5 lg:sticky lg:top-6 space-y-4">
+        {editing ? (
+          <p className="text-xs rounded-xl border border-amber/30 bg-amber-soft/40 p-3 text-ink-muted">
+            Editando <strong className="text-ink">{editing.number}</strong>.{" "}
+            {editing.fase === "orcamento"
+              ? "O cliente vê os itens novos no mesmo link."
+              : "A conta a receber e o link de cobrança passam a valer o total novo. A fila de impressão não muda."}
+          </p>
+        ) : (
+          <div className="grid grid-cols-2 gap-1 p-1 rounded-full border border-line" role="radiogroup" aria-label="Venda ou orçamento">
+            {(
+              [
+                ["venda", "Venda"],
+                ["orcamento", "Orçamento"],
+              ] as const
+            ).map(([v, t]) => (
+              <button
+                key={v}
+                type="button"
+                role="radio"
+                aria-checked={modo === v}
+                onClick={() => setModo(v)}
+                className={`rounded-full py-1.5 text-sm transition-colors ${modo === v ? "bg-amber text-on-accent font-medium" : "text-ink-muted hover:text-ink"}`}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {isQuote ? (
+          <div className="space-y-3">
+            <p className="text-xs text-ink-muted">
+              Gera um <strong className="text-ink">link de orçamento</strong> (e PDF) pro cliente. Quando ele tocar em{" "}
+              <strong className="text-ink">Aprovar</strong>, vira venda, entra na fila e aparece o pagamento. Até lá não
+              conta no faturamento e dá pra editar à vontade.
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block">
+                <span className="block text-xs text-ink-muted mb-1">Validade (dias)</span>
+                <input value={validityDays} onChange={(e) => setValidityDays(e.target.value)} inputMode="numeric" className="input font-spec" />
+              </label>
+              <label className="block">
+                <span className="block text-xs text-ink-muted mb-1">Prazo pra pagar (dias)</span>
+                <input value={payDays} onChange={(e) => setPayDays(e.target.value)} inputMode="numeric" className="input font-spec" />
+              </label>
+            </div>
+            <div>
+              <p className="text-xs text-ink-muted mb-1.5">Pagamento depois de aprovado</p>
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    ["link", "Link de cobrança", "Pix ou cartão, baixa automática"],
+                    ["combinar", "A combinar", "Fica a receber; você dá a baixa"],
+                  ] as const
+                ).map(([v, t, h]) => (
+                  <button
+                    key={v}
+                    type="button"
+                    aria-pressed={quotePay === v}
+                    onClick={() => setQuotePay(v)}
+                    disabled={v === "link" && !hasInfinitepay}
+                    className={`rounded-xl border px-3 py-2.5 text-left transition-colors disabled:opacity-40 ${quotePay === v ? "border-amber bg-amber-soft" : "border-line hover:border-amber/40"}`}
+                  >
+                    <span className="block text-sm text-ink">{t}</span>
+                    <span className="block text-[11px] text-ink-muted leading-snug mt-0.5">{h}</span>
+                  </button>
+                ))}
+              </div>
+              {!hasInfinitepay && (
+                <p className="text-[11px] text-ink-muted mt-1.5">
+                  Pro link de cobrança, cadastre sua InfiniteTag em <a href="/dashboard/loja" className="underline">Loja virtual</a>.
+                </p>
+              )}
+            </div>
+          </div>
+        ) : editingSale ? (
+          <p className="text-xs text-ink-muted">
+            Recebimento: <strong className="text-ink">{paymentLabel(init?.paymentMethod ?? "")}</strong> (não muda na edição).
+          </p>
+        ) : (
+        <>
         <p className="font-display text-lg text-ink">Recebimento</p>
 
         <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Como vai receber">
@@ -744,6 +971,8 @@ export function DirectSaleForm({
             . Enquanto isso, use a baixa manual.
           </p>
         )}
+        </>
+        )}
 
         <label className="block">
           <span className="block text-xs text-ink-muted mb-1">Desconto (R$)</span>
@@ -763,7 +992,7 @@ export function DirectSaleForm({
             <span className="text-ink">Total</span>
             <span className="font-spec text-xl text-amber font-medium">{money(total)}</span>
           </div>
-          {(onCredit || byLink) && (
+          {!isQuote && !editingSale && (onCredit || byLink) && (
             <>
               {downPaymentValue > 0 && <SummaryRow label="Entrada agora" value={money(downPaymentValue)} muted />}
               <SummaryRow label="A receber" value={money(total - downPaymentValue)} muted tone="bad" />
@@ -787,8 +1016,10 @@ export function DirectSaleForm({
               className="accent-amber mt-0.5"
             />
             <span>
-              Mandar as peças pra fila de impressão
-              <span className="block text-xs text-ink-muted">Desmarque se as peças já estão prontas.</span>
+              {isQuote ? "Quando aprovar, mandar as peças pra fila" : "Mandar as peças pra fila de impressão"}
+              <span className="block text-xs text-ink-muted">
+                {editingSale ? "Só vale pra vendas novas: a edição não mexe na fila." : "Desmarque se as peças já estão prontas."}
+              </span>
             </span>
           </label>
           {sendToQueue && hasManual && (
@@ -814,11 +1045,15 @@ export function DirectSaleForm({
         <button
           type="button"
           onClick={finish}
-          disabled={status.kind === "saving" || (byLink && !hasInfinitepay)}
+          disabled={status.kind === "saving" || (!isQuote && !editingSale && byLink && !hasInfinitepay)}
           className="w-full bg-amber text-on-accent font-medium rounded-full px-5 py-3 text-sm disabled:opacity-50"
         >
           {status.kind === "saving"
-            ? "Registrando…"
+            ? "Salvando…"
+            : editing
+              ? `Salvar alterações · ${money(total)}`
+            : isQuote
+              ? `Gerar orçamento · ${money(total)}`
             : byLink
               ? `Gerar link de cobrança · ${money(total)}`
               : onCredit

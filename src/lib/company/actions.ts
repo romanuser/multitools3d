@@ -71,7 +71,7 @@ export async function updateCompany(
 
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/empresa");
-  revalidatePath("/dashboard/orcamentos");
+  revalidatePath("/dashboard/vendas");
 
   return { success: "Dados da empresa atualizados." };
 }

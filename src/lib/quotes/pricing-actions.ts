@@ -30,7 +30,7 @@ export async function savePricingParams(params: PriceParams): Promise<{ error?: 
   const { error } = await supabase.from("accounts").update({ pricing_params: clean }).eq("id", user.id);
   if (error) return { error: "Não consegui salvar: " + error.message };
 
-  revalidatePath("/dashboard/orcamentos");
+  revalidatePath("/dashboard/vendas");
   revalidatePath("/dashboard/vendas");
   return {};
 }

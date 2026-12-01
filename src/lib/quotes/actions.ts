@@ -54,6 +54,7 @@ export async function createQuoteRecord(
   if (error) return { error: "Não consegui salvar o orçamento: " + error.message };
 
   revalidatePath("/dashboard/orcamentos");
+  revalidatePath("/dashboard/vendas");
   return { data };
 }
 
@@ -109,6 +110,7 @@ export async function savePattern(
   if (error) return { error: "Não consegui salvar o padrão: " + error.message };
 
   revalidatePath("/dashboard/orcamentos");
+  revalidatePath("/dashboard/vendas");
   return { success: patternId ? "Padrão atualizado." : "Padrão criado." };
 }
 
@@ -129,5 +131,6 @@ export async function deletePattern(patternId: string): Promise<{ error?: string
   if (error) return { error: error.message };
 
   revalidatePath("/dashboard/orcamentos");
+  revalidatePath("/dashboard/vendas");
   return {};
 }

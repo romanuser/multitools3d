@@ -2,7 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { ReceiptList, type ReceiptEntry } from "./receipt-list";
-import { PAYMENT_LINK, isPendingMethod, paymentLabel, saleNumberLabel } from "@/lib/sales/types";
+import { PAYMENT_LINK, docNumberLabel, isPendingMethod, paymentLabel } from "@/lib/sales/types";
 
 function storeReceiptNumber(orderId: string) {
   return "#" + orderId.replace(/-/g, "").slice(0, 8).toUpperCase();
@@ -28,7 +28,7 @@ export default async function ComprovantesPage({ searchParams }: { searchParams:
   const [{ data: sales }, { data: orders }, { data: creditRows }] = await Promise.all([
     supabase
       .from("direct_sales")
-      .select("id, sale_number, customer_name, total, payment_method, created_at")
+      .select("id, sale_number, customer_name, total, payment_method, created_at, fase, validade")
       .eq("account_id", user.id)
       .order("created_at", { ascending: false })
       .limit(500),
@@ -57,9 +57,13 @@ export default async function ComprovantesPage({ searchParams }: { searchParams:
     ...(sales ?? []).map((s) => ({
       id: s.id,
       origin: "venda" as const,
-      number: saleNumberLabel(s.sale_number),
+      number: docNumberLabel(s.fase, s.sale_number),
       customer: s.customer_name,
-      detail: isPendingMethod(s.payment_method)
+      detail: s.fase === "orcamento"
+        ? s.validade && s.validade < today
+          ? "Orçamento · vencido"
+          : "Orçamento · aguardando aprovação"
+        : isPendingMethod(s.payment_method)
         ? pendingDetail(s.payment_method === PAYMENT_LINK, creditStatus.get(s.id))
         : paymentLabel(s.payment_method),
       total: Number(s.total),

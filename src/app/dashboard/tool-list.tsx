@@ -15,12 +15,6 @@ export type Tool = {
 
 export const manageTools: Tool[] = [
   {
-    title: "Orçamentos",
-    description: "Calcule o custo e o preço sugerido e gere o PDF com a sua marca.",
-    href: "/dashboard/orcamentos",
-    icon: "quote",
-  },
-  {
     title: "Estoque de filamento",
     description: "Acompanhe o saldo de cada rolo e receba alerta quando estiver acabando.",
     href: "/dashboard/estoque",

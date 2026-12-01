@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 const money = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -19,6 +19,8 @@ export function SaleShareBar({
   publicUrl,
   paymentLinkUrl,
   balanceDue,
+  quoteValidUntil,
+  children,
 }: {
   customerName: string;
   customerPhone: string | null;
@@ -28,13 +30,21 @@ export function SaleShareBar({
   publicUrl: string;
   paymentLinkUrl?: string | null;
   balanceDue?: number;
+  // orçamento: mensagem de aprovação em vez de "obrigado pela compra"
+  quoteValidUntil?: string | null;
+  children?: ReactNode;
 }) {
   const [copied, setCopied] = useState(false);
   const firstName = customerName.trim().split(/\s+/)[0] || customerName;
-  let message =
-    `Olá, ${firstName}! Obrigado pela compra na ${storeName}. ` +
-    `Segue o comprovante da venda ${number} (total ${money(total)}): ${publicUrl}`;
-  if (balanceDue && balanceDue > 0) {
+  const isQuote = quoteValidUntil !== undefined;
+  let message = isQuote
+    ? `Olá, ${firstName}! Segue o orçamento ${number} da ${storeName} (total ${money(total)}). ` +
+      `Pra aprovar é só abrir o link e tocar em "Aprovar orçamento"` +
+      (quoteValidUntil ? ` (válido até ${quoteValidUntil})` : "") +
+      `: ${publicUrl}`
+    : `Olá, ${firstName}! Obrigado pela compra na ${storeName}. ` +
+      `Segue o comprovante da venda ${number} (total ${money(total)}): ${publicUrl}`;
+  if (!isQuote && balanceDue && balanceDue > 0) {
     message += paymentLinkUrl
       ? `\n\nSaldo a pagar: ${money(balanceDue)}. Pra pagar por Pix ou cartão: ${paymentLinkUrl}`
       : `\n\nSaldo a pagar: ${money(balanceDue)}.`;
@@ -50,14 +60,14 @@ export function SaleShareBar({
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      prompt("Copie o link do comprovante:", publicUrl);
+      prompt("Copie o link:", publicUrl);
     }
   }
 
   async function share() {
     if (navigator.share) {
       try {
-        await navigator.share({ title: `Comprovante ${number}`, text: message, url: publicUrl });
+        await navigator.share({ title: `${isQuote ? "Orçamento" : "Comprovante"} ${number}`, text: message, url: publicUrl });
       } catch {
         // pessoa cancelou o compartilhamento — tudo bem
       }
@@ -68,7 +78,7 @@ export function SaleShareBar({
 
   return (
     <div className="border border-line bg-surface rounded-2xl p-4 mb-6 print:hidden">
-      <p className="text-sm text-ink mb-3">Enviar comprovante pro cliente</p>
+      <p className="text-sm text-ink mb-3">{isQuote ? "Enviar orçamento pro cliente" : "Enviar comprovante pro cliente"}</p>
       <div className="flex flex-wrap gap-2">
         {phone ? (
           <a
@@ -99,6 +109,7 @@ export function SaleShareBar({
         >
           {copied ? "Link copiado ✓" : "Copiar link"}
         </button>
+        {children}
       </div>
     </div>
   );

@@ -7,12 +7,15 @@ import {
   PAYMENT_COLUMNS,
   RECEIVABLE_COLUMNS,
   directSaleReceiptProps,
+  fmtDate,
+  quoteExpired,
   type DirectSaleRow,
 } from "@/lib/sales/receipt-props";
+import { AprovarOrcamentoButton } from "./aprovar-button";
 import { isPendingMethod, salePaymentStatus, type ReceivablePayment, type SaleReceivable } from "@/lib/sales/types";
 
 export const metadata: Metadata = {
-  title: "Comprovante de venda",
+  title: "Orçamento / comprovante",
   robots: { index: false, follow: false },
 };
 
@@ -28,10 +31,10 @@ export default async function ComprovantePublicoPage({
   searchParams,
 }: {
   params: Promise<{ token: string }>;
-  searchParams: Promise<{ pagamento?: string }>;
+  searchParams: Promise<{ pagamento?: string; aprovado?: string }>;
 }) {
   const { token } = await params;
-  const { pagamento } = await searchParams;
+  const { pagamento, aprovado } = await searchParams;
   if (!UUID_RE.test(token)) notFound();
 
   const admin = createAdminClient();
@@ -58,10 +61,25 @@ export default async function ComprovantePublicoPage({
     : { data: [] };
   const payments = (paymentData ?? []) as ReceivablePayment[];
   const payment = salePaymentStatus(sale.payment_method, rec, payments);
+  const orcamento = sale.fase === "orcamento";
+  const vencido = quoteExpired(sale);
+  const totalBrl = Number(sale.total).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
   return (
     <main className="min-h-screen px-6 py-10 md:px-10">
       <div className="max-w-2xl mx-auto">
+        {aprovado && !orcamento && (
+          <p className="rounded-2xl border border-good/40 bg-good/10 px-4 py-3 mb-6 text-sm text-ink text-center print:hidden">
+            Orçamento aprovado! ✓ A loja já recebeu seu pedido.
+            {rec?.payment_link_url && payment.balance > 0 ? " Agora é só pagar no botão abaixo." : " Ela combina o pagamento com você."}
+          </p>
+        )}
+        {orcamento && !vencido && <AprovarOrcamentoButton token={token} total={totalBrl} />}
+        {orcamento && vencido && (
+          <p className="rounded-2xl border border-warn/40 bg-warn/10 px-4 py-3 mb-6 text-sm text-ink text-center print:hidden">
+            Esse orçamento venceu em {fmtDate(sale.validade)}. Fale com a loja pra renovar.
+          </p>
+        )}
         {pagamento === "confirmado" && (
           <p className="rounded-2xl border border-good/40 bg-good/10 px-4 py-3 mb-6 text-sm text-ink text-center print:hidden">
             Pagamento recebido. Obrigado! ✓
@@ -72,7 +90,7 @@ export default async function ComprovantePublicoPage({
             Ainda não recebemos a confirmação do pagamento. Se você já pagou, ela chega em alguns instantes.
           </p>
         )}
-        {payment.balance > 0 && rec?.payment_link_url && (
+        {!orcamento && payment.balance > 0 && rec?.payment_link_url && (
           <a
             href={rec.payment_link_url}
             target="_blank"
@@ -84,7 +102,7 @@ export default async function ComprovantePublicoPage({
         )}
         <ReceiptSwitcher {...directSaleReceiptProps(sale as DirectSaleRow, account?.company_name || "Loja", rec, payments)} hideBack />
         <p className="text-center text-xs text-ink-muted mt-6 print:hidden">
-          Comprovante emitido pelo Multiferramenta 3D
+          {orcamento ? "Orçamento" : "Comprovante"} emitido pelo Multiferramenta 3D
         </p>
       </div>
     </main>

@@ -37,7 +37,7 @@ export const STEPS: Step[] = [
       "Peso da peça, tempo de impressão e pronto: o sistema soma filamento, energia e mão de obra e sugere o preço certo.",
       "Com o nome do cliente preenchido, você gera um PDF com a sua logo pra mandar no WhatsApp — e ele fica salvo no seu histórico.",
     ],
-    cta: "Fazer meu primeiro orçamento", path: "/dashboard/orcamentos",
+    cta: "Fazer meu primeiro orçamento", path: "/dashboard/vendas?orcamento=1",
   },
   {
     key: "3-fila", day: 5, until: 30, pending: (a) => !a.queue,
@@ -109,7 +109,7 @@ export async function runOnboarding(dryRun: boolean) {
     admin.from("accounts").select("id, email, company_name, created_at, marketing_opt_out, unsubscribe_token").limit(10000),
     admin.from("onboarding_emails").select("account_id, step, sent_at").limit(100000),
     admin.from("filament_stock").select("account_id").limit(100000),
-    admin.from("quotes").select("account_id").limit(100000),
+    admin.from("direct_sales").select("account_id").limit(100000),
     admin.from("print_jobs").select("account_id").limit(100000),
     admin.from("products").select("account_id").limit(100000),
   ]);

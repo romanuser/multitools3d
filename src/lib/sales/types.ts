@@ -104,6 +104,14 @@ export function paymentLabel(value: string | null | undefined) {
   return PAYMENT_METHODS.find((m) => m.value === value)?.label ?? value ?? "—";
 }
 
+// Orçamento usa o mesmo número da venda: ORC-0012 vira V-0012 quando o cliente aprova.
+export function quoteNumberLabel(n: number | null | undefined) {
+  return `ORC-${String(n ?? 0).padStart(4, "0")}`;
+}
+export function docNumberLabel(fase: string | null | undefined, n: number | null | undefined) {
+  return fase === "orcamento" ? quoteNumberLabel(n) : saleNumberLabel(n);
+}
+
 export function saleNumberLabel(n: number | null | undefined) {
   return `V-${String(n ?? 0).padStart(4, "0")}`;
 }
@@ -119,6 +127,8 @@ export type SaleItemInput = {
   grams: number;
   timeMin: number | null;
   filamentStockId?: string | null;
+  // item manual com mais de uma cor: as cores além da principal (o custo soma todas)
+  extras?: { filamentStockId: string | null; grams: number }[];
   saveAsProduct?: boolean;
 };
 
@@ -135,6 +145,9 @@ export type DirectSaleInput = {
   // Venda não recebida na hora: fiado (baixa manual depois) ou link de
   // cobrança (baixa automática). dueDate = prazo pra pagar.
   credit?: { dueDate: string; downPayment: number };
+  // Orçamento: não vira venda agora. O cliente aprova pelo link (até a validade);
+  // aí a venda é efetivada, com prazo de pagamento contado a partir da aprovação.
+  quote?: { validityDays: number; payDays: number };
 };
 
 // Como cada item fica guardado em direct_sales.items (mesmo formato

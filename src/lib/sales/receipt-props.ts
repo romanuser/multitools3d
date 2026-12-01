@@ -1,7 +1,7 @@
 import {
   paymentLines,
   salePaymentStatus,
-  saleNumberLabel,
+  docNumberLabel,
   type ReceivablePayment,
   type SaleReceivable,
   type StoredSaleItem,
@@ -23,13 +23,22 @@ export type DirectSaleRow = {
   payment_method: string;
   notes: string | null;
   created_at: string;
+  fase?: string | null;          // 'orcamento' | 'venda'
+  validade?: string | null;      // orçamento: aprovar até (yyyy-mm-dd)
 };
+
+export const fmtDate = (iso: string | null | undefined) =>
+  iso ? new Date(iso.length === 10 ? iso + "T12:00:00" : iso).toLocaleDateString("pt-BR") : "";
+
+export function quoteExpired(sale: { fase?: string | null; validade?: string | null }) {
+  return sale.fase === "orcamento" && !!sale.validade && sale.validade < new Date().toISOString().slice(0, 10);
+}
 
 export const RECEIVABLE_COLUMNS = "id, status, total_amount, paid_amount, due_date, payment_link_url";
 export const PAYMENT_COLUMNS = "amount, method, source, installments, paid_at";
 
 export const DIRECT_SALE_COLUMNS =
-  "id, sale_number, customer_name, customer_phone, customer_document, customer_email, items, subtotal, discount, total, payment_method, notes, created_at";
+  "id, sale_number, customer_name, customer_phone, customer_document, customer_email, items, subtotal, discount, total, payment_method, notes, created_at, fase, validade";
 
 function formatPhone(digits: string | null) {
   const d = (digits || "").replace(/\D/g, "");
@@ -48,10 +57,34 @@ export function directSaleReceiptProps(
   const discount = Number(sale.discount || 0);
   const payment = salePaymentStatus(sale.payment_method, receivable, payments);
   const lines = paymentLines(payments);
+  if (sale.fase === "orcamento") {
+    const vencido = quoteExpired(sale);
+    return {
+      orderId: sale.id,
+      storeName,
+      number: docNumberLabel(sale.fase, sale.sale_number),
+      customerName: sale.customer_name,
+      customerEmail: sale.customer_email,
+      customerPhone: formatPhone(sale.customer_phone),
+      customerDocument: sale.customer_document,
+      items: (sale.items ?? []).map((i) => ({ description: i.description, quantity: i.quantity, unitPrice: i.unitPrice, total: i.total })),
+      extraLines: discount > 0 ? [{ label: "Desconto", value: -discount }] : [],
+      total: Number(sale.total),
+      createdAt: sale.created_at,
+      statusLabel: "Orçamento",
+      status: vencido ? `Vencido em ${fmtDate(sale.validade)}` : sale.validade ? `Válido até ${fmtDate(sale.validade)}` : "Aguardando aprovação",
+      notes: sale.notes,
+      thermalTitle: "Orçamento",
+      totalLabel: "Total",
+      balanceDue: 0,
+      paymentLines: [] as string[],
+      thermalFooter: sale.validade ? `Válido até ${fmtDate(sale.validade)}` : undefined,
+    };
+  }
   return {
     orderId: sale.id,
     storeName,
-    number: saleNumberLabel(sale.sale_number),
+    number: docNumberLabel(sale.fase, sale.sale_number),
     customerName: sale.customer_name,
     customerEmail: sale.customer_email,
     customerPhone: formatPhone(sale.customer_phone),

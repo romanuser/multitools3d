@@ -80,6 +80,7 @@ export default async function PainelGeralPage() {
           .eq("account_id", user.id)
           // fiado e link de cobrança entram quando forem quitados, via Contas a receber
           .not("payment_method", "in", "(a_receber,link)")
+          .neq("fase", "orcamento")
           .gte("created_at", thirtyDaysAgo.toISOString())
       : Promise.resolve({ data: null }),
     // Custo de produção: impressões concluídas (ou com falha) no período —

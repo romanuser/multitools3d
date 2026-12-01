@@ -115,7 +115,6 @@ export function DashboardSidebar({
   ];
 
   const manageItems: NavItem[] = [
-    { href: "/dashboard/orcamentos", label: "Orçamentos", icon: "quote" },
     { href: "/dashboard/estoque", label: "Estoque", icon: "spool" },
     { href: "/dashboard/impressoras", label: "Impressoras", icon: "printer" },
     { href: "/dashboard/fila", label: "Fila de impressão", icon: "layers" },
@@ -130,7 +129,7 @@ export function DashboardSidebar({
   ];
 
   const vipItems: NavItem[] = [
-    { href: "/dashboard/vendas", label: "Venda direta", icon: "cart" },
+    { href: "/dashboard/vendas", label: "Venda e orçamento", icon: "cart" },
     { href: "/dashboard/loja", label: "Loja virtual", icon: "store" },
     { href: "/dashboard/comprovantes", label: "Comprovantes", icon: "receipt" },
   ];

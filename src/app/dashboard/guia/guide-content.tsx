@@ -79,7 +79,7 @@ export function GuideContent() {
 
         <Section id="painel" title="Visão geral do painel" kicker="Se localizando">
           <p>
-            O menu à esquerda é dividido por assunto: <strong>Gestão</strong> (orçamentos, estoque,
+            O menu à esquerda é dividido por assunto: <strong>Gestão</strong> (estoque,
             impressoras, fila), <strong>Criação 3D</strong> (as ferramentas de modelagem),{" "}
             <strong>Vendas</strong> (a loja virtual) e <strong>Conta</strong> (dados da empresa e
             plano). No celular, o mesmo menu abre tocando no ícone no canto superior esquerdo.
@@ -102,21 +102,21 @@ export function GuideContent() {
           <Figure src="/marketing/guia/empresa.png" alt="Tela de dados da empresa" />
         </Section>
 
-        <Section id="orcamentos" title="Orçamentos" kicker="Gestão">
+        <Section id="orcamentos" title="Orçamentos" kicker="Vendas">
           <p>
-            A calculadora soma o custo de cada peça a partir de três blocos — filamento, energia e
-            mão de obra/custos fixos — e aplica a margem de lucro que você definir.
+            O orçamento fica dentro da <strong>Venda direta</strong>: troque o seletor de “Venda” pra
+            “Orçamento”. O preço de cada item manual é calculado pelo filamento (uma ou várias cores),
+            pelo tempo de impressão, pela energia, mão de obra, custos fixos e a sua margem.
           </p>
           <Steps
             items={[
-              ["Filamento", "Escolha o material de referência, o preço por kg e quantos gramas a peça usa."],
-              ["Energia e tempo", "Informe o consumo da impressora em watts, o tempo de impressão e o valor do kWh da sua região."],
-              ["Custos e lucro", "Some mão de obra e custos fixos por peça, e defina a margem de lucro em %."],
-              ["Dados do orçamento", "Preencha o nome do cliente, a descrição do item, quantidade e validade em dias."],
-              ["Gerar o PDF", "Clique em “Gerar orçamento em PDF” — o arquivo sai pronto, com a logo da sua empresa, pra enviar ao cliente."],
+              ["Itens", "Adicione produtos do catálogo, padrões salvos ou itens manuais. Em item manual, use “+ Outra cor de filamento” pra peças multicor."],
+              ["Validade e pagamento", "Defina por quantos dias o orçamento vale e se, depois de aprovado, o cliente paga pelo link (Pix/cartão) ou a combinar."],
+              ["Enviar", "Mande o link pelo WhatsApp ou baixe o PDF com a sua logo. O número sai como ORC-0001."],
+              ["Aprovação", "O cliente toca em “Aprovar orçamento” no link: vira venda, as peças vão pra fila e aparece o botão de pagar."],
+              ["Editar", "Orçamento, ou venda ainda não paga, tem o botão “Editar itens”. Se for link de cobrança, o link é refeito com o valor novo."],
             ]}
           />
-          <Figure src="/marketing/guia/orcamentos.png" alt="Calculadora de orçamentos" />
         </Section>
 
         <Section id="estoque" title="Estoque de filamento" kicker="Gestão">
