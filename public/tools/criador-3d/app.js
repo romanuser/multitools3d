@@ -1,7 +1,7 @@
 import * as THREE from "./vendor/three.module.js";
 import { OrbitControls } from "./vendor/OrbitControls.js";
 import { FONTES, MODELOS } from "./models.js";
-import { stlTriangles, make3mf } from "./export3d.js";
+import { stlTriangles, make3mf, zip } from "./export3d.js";
 import { pixPayload } from "./pix.js";
 import { vetorizarLogo, vetorizarEmblema, vetorizarCores } from "./logo.js";
 import { gerarLitofania, gerarCilindro, gerarLitofaniaForma } from "./litofania.js";
@@ -245,9 +245,19 @@ function prepararParametros(v) {
   if (modelo.id === "porta_lata") {
     // tamanhos: altura do porta-lata, emblema e faixas pensados pra cada lata
     const T = { "473": { altura: 150, emblema_d: 69, faixa_alt: 12, faixas_baixo: 3 }, "350": { altura: 116, emblema_d: 69, faixa_alt: 10, faixas_baixo: 3 },
-                "269": { altura: 92, emblema_d: 60, faixa_alt: 9, faixas_baixo: 2 } }[v.tamanho] || {};
+                "269": { altura: 92, emblema_d: 60, faixa_alt: 9, faixas_baixo: 2 },
+                // sleek (Ø58 × ~155 mm): água com gás em lata tipo Mamba Water, Praya, Heineken sleek
+                "sleek": { altura: 140, emblema_d: 56, faixa_alt: 11, faixas_baixo: 3 } }[v.tamanho] || {};
     Object.assign(p, T); p.altura = (T.altura || 150) + Number(v.ajuste_altura || 0);
+    if (v.tamanho === "sleek" && Math.abs(Number(v.diametro_lata) - 66.2) < 0.05) p.diametro_lata = 58.2;   // valor padrão do campo = lata larga
     for (const k of ["cor_borda", "cor_f1", "cor_f2", "cor_f3"]) p[k] = Number(v[k] || 2);
+    delete p.tamanho; delete p.ajuste_altura;
+  }
+  if (modelo.id === "porta_lata_logo") {
+    const T = { sleek: { altura: 138, d: 58.2, logo: 44 }, "350": { altura: 104, d: 66.2, logo: 50 }, "473": { altura: 148, d: 66.2, logo: 50 } }[v.tamanho] || { altura: 104, d: 66.2, logo: 50 };
+    p.altura = T.altura + Number(v.ajuste_altura || 0);
+    p.diametro_lata = Number(v.diametro_lata) > 0 ? Number(v.diametro_lata) : T.d;
+    p.logo_largura = Number(v.logo_largura) > 0 ? Number(v.logo_largura) : T.logo;
     delete p.tamanho; delete p.ajuste_altura;
   }
   if (modelo.id === "caneca_chopp") {
@@ -385,6 +395,12 @@ function receber(data) {
     aviso += P.dividir ? (nx * ny > 1 ? ` · dividido em ${nx * ny} placas (${nx} × ${ny})` : " · cabe inteiro na mesa")
                        : (Math.max(L, H) + folga > Number(P.mesa) ? ` · atenção: não cabe na mesa de ${P.mesa} mm — ligue "Dividir em placas"` : "");
   }
+  if (modelo.id === "porta_lata_logo") {
+    // alturas da troca de filamento na placa (uma cor por camada) e no pé do copo
+    const P = paramsAtual, n = Number(P.ncores || 1), f = (x) => x.toFixed(1).replace(".", ",");
+    const trocas = Array.from({ length: n }, (_, i) => `cor ${i + 1} em ${f(1 + 0.6 * i)} mm`).join(", ");
+    aviso += ` · placa: troque o filamento — ${trocas}` + (Number(P.friso) > 0 ? ` · copo: pé até ${P.friso} mm (friso)` : "");
+  }
   if (modelo.checarPedacos && !(Number(paramsAtual.borda) > 0)) {
     const r = resultado.find((x) => x.parte === "letras");
     const n = r ? contarPedacos(r.tri) : 1;
@@ -432,7 +448,28 @@ function montarBarra() {
     const partes = resultado.map((r, i) => ({ nome: r.nome, cor: cores[modelo.id + r.parte], tri: r.tri, dy: r.dy, grupo: r.grupo, solta: r.solta || (i === 0 && !!modelo.separadas && !modelo.separaPartes) }));
     baixar(make3mf(modelo.id === "letreiro_logo" ? separarPlacas(partes) : partes), `${nomeArquivo()}.3mf`);
   };
-  $("barra").replaceChildren(...itens, el("span", { className: "esp" }), b3);
+  // letreiro dividido: um 3MF por placa (cada um com a placa no centro da mesa)
+  const extras = [];
+  if (modelo.id === "letreiro_logo" && paramsAtual.dividir) {
+    const bz = el("button", { type: "button", className: "btn2", textContent: "Baixar placas (.zip)", style: "width:auto;padding:10px 18px" });
+    bz.onclick = async () => {
+      const partes = separarPlacas(resultado.map((r) => ({ nome: r.nome, cor: cores[modelo.id + r.parte], tri: r.tri, dy: r.dy, grupo: r.grupo, solta: true })));
+      const arquivos = new Map();                               // "Caixa A1" | "Frente A1" -> partes
+      for (const p of partes) { const k = p.grupo || p.nome; if (!arquivos.has(k)) arquivos.set(k, []); arquivos.get(k).push(p); }
+      const lista = [];
+      for (const [k, ps] of [...arquivos].sort()) {
+        // centraliza a placa na origem (o fatiador põe no meio da mesa)
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+        for (const p of ps) for (let i = 0; i < p.tri.length; i += 3) { const x = p.tri[i], y = p.tri[i + 1] + (p.dy || 0); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+        const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+        const centradas = ps.map((p) => { const t = new Float32Array(p.tri); for (let i = 0; i < t.length; i += 3) { t[i] -= cx; t[i + 1] += (p.dy || 0) - cy; } return { ...p, tri: t, dy: 0, solta: true, grupo: ps.length > 1 ? k : undefined }; });   // frente: 1 objeto com as cores, com o nome da placa
+        lista.push({ name: `${k}.3mf`, data: new Uint8Array(await make3mf(centradas).arrayBuffer()) });
+      }
+      baixar(zip(lista), `${nomeArquivo()}-placas.zip`);
+    };
+    extras.push(bz);
+  }
+  $("barra").replaceChildren(...itens, el("span", { className: "esp" }), ...extras, b3);
 }
 
 let rolarDepois = false;   // no celular, depois de clicar em Gerar, mostra o modelo

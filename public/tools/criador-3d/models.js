@@ -27,6 +27,10 @@ const LOGO = (largura) => [
   num("largura", "Largura do desenho (mm)", largura, 15, 150, 1),
 ];
 
+// porta-lata: cor (1 ou 2) de cada faixa que existe
+const coresDasFaixas = (p) => [p.borda === false ? null : Number(p.cor_borda ?? 2),
+  ...[p.cor_f1, p.cor_f2, p.cor_f3].slice(0, Number(p.faixas_baixo ?? 3)).map((c) => Number(c ?? 2))].filter((c) => c != null);
+
 export const MODELOS = [
   {
     id: "letreiro_led", nome: "Letreiro LED", resumo: "Letras ocas pra fita de LED, com tampa difusora.", icone: "💡",
@@ -250,10 +254,17 @@ export const MODELOS = [
   },
 
   {
-    id: "porta_lata", nome: "Porta-lata com alça", resumo: "473, 350 ou 269 ml, com faixas, textos e emblema do time.", icone: "🍺", logo: true, emblema: true,
+    id: "porta_lata", nome: "Porta-lata com alça", resumo: "473, 350 (comum ou sleek) ou 269 ml, com faixas, textos e emblema do time.", icone: "🍺", logo: true, emblema: true,
     partes: [{ id: "principal", nome: "Copo (cor principal)", cor: "#f5f5f5" }, { id: "faixas", nome: "Faixas e textos (2ª cor)", cor: "#1e4fb8" },
+             { id: "aneis1", nome: "Anéis (cor principal)", cor: "#f5f5f5" }, { id: "aneis2", nome: "Anéis (2ª cor)", cor: "#1e4fb8" },
              { id: "emblema_base", nome: "Emblema — base", cor: "#f5f5f5" }, { id: "emblema_detalhes", nome: "Emblema — desenho", cor: "#1e4fb8" }],
     grupos: { emblema_base: "Emblema", emblema_detalhes: "Emblema" },   // o emblema sai como peça separada (impressa deitada)
+    separaPartes: ["aneis1", "aneis2"],                                  // modo peças: anéis impressos à parte
+    partesSe: {
+      faixas: (p) => p.modo !== "pecas",
+      aneis1: (p) => p.modo === "pecas" && coresDasFaixas(p).includes(1),
+      aneis2: (p) => p.modo === "pecas" && coresDasFaixas(p).includes(2),
+    },
     exemplo: { logo: "exemplos/escudo-exemplo.png" },
     campos: [
       imagem("logo", "Emblema (imagem)", "Escudo em 2 cores: a parte escura vira a 2ª cor, a clara vira a base. PNG com fundo transparente dá o contorno perfeito."),
@@ -261,8 +272,10 @@ export const MODELOS = [
         "“Contorno da imagem” recorta o emblema no formato do próprio escudo enviado."),
       num("borda_emblema", "Aro em volta do desenho (mm)", 1.5, 0, 4, 0.5),
       num("limiar", "Limiar do emblema", 0.5, 0.1, 0.9, 0.05), sim("inverter", "Inverter cores do emblema", false),
-      escolha("tamanho", "Tamanho da lata", [["473", "473 ml (latão)"], ["350", "350 ml (lata comum)"], ["269", "269 ml (latinha)"]], "473"),
-      num("diametro_lata", "Diâmetro da lata (mm)", 66.2, 50, 80, 0.1, "Meça a sua lata com paquímetro. As de 473 e 350 ml costumam ter 66 mm."),
+      escolha("modo", "Como imprimir", [["multicor", "Multicor (AMS): o copo sai inteiro"], ["pecas", "Peças pra colar (sem AMS): copo + anéis"]], "multicor",
+        "Peças pra colar: cada faixa vira um anel separado que encaixa num degrau do copo. Imprime em 1 cor por vez, sem AMS."),
+      escolha("tamanho", "Tamanho da lata", [["473", "473 ml (latão)"], ["350", "350 ml (lata comum)"], ["sleek", "350 ml sleek (fina e alta: água com gás tipo Mamba, Praya)"], ["269", "269 ml (latinha)"]], "473"),
+      num("diametro_lata", "Diâmetro da lata (mm)", 66.2, 50, 80, 0.1, "Meça a sua lata com paquímetro. As de 473 e 350 ml costumam ter 66 mm; a sleek, 58 mm (se deixar 66,2 na sleek, uso 58,2 sozinho)."),
       num("ajuste_altura", "Ajuste da altura (mm)", 0, -30, 30, 1, "Mais alto ou mais baixo que o padrão do tamanho."),
       txt("borda_frente", "Borda de cima — frente", "SEU TIME", 18, "", true), txt("borda_verso", "Borda de cima — verso", "DESDE 1921", 18, "", true),
       txt("f1_frente", "Faixa 1 (de cima) — frente", "AQUI É", 18, "", true), txt("f2_frente", "Faixa 2 — frente", "SÓ", 18, "", true), txt("f3_frente", "Faixa 3 (de baixo) — frente", "PAIXÃO", 18, "", true),
@@ -277,7 +290,8 @@ export const MODELOS = [
       sim("alca", "Com alça", true), sim("textura", "Textura de emblemas pequenos no copo inteiro", true),
       sim("textura_emblema", "Textura também atrás do emblema (copo inteiro)", true),
     ],
-    dicas: ["Rápido de imprimir: cada faixa é de uma cor só (a escrita sai em relevo), então a impressora troca de cor só na divisa entre as faixas — umas 4 trocas no copo todo.",
+    dicas: ["Peças pra colar: as faixas de baixo entram pelo fundo (primeiro a faixa 1, depois a 2, depois a 3) e a borda entra por cima. Todas param no degrau. Cola instantânea gel ou epóxi.",
+      "Rápido de imprimir: cada faixa é de uma cor só (a escrita sai em relevo), então a impressora troca de cor só na divisa entre as faixas — umas 4 trocas no copo todo.",
       "O emblema sai separado, deitado, com 1,4 mm, no formato do escudo: dá pra moldar na curva do copo e colar.",
       "No 269 ml são 2 faixas embaixo (a faixa 3 é ignorada). Confirme o diâmetro medindo a sua lata."],
   },
@@ -389,6 +403,33 @@ export const MODELOS = [
       "Se medir 19,8 mm em vez de 20: diferença de 1%. Em X/Y, ajuste a compensação de tamanho no fatiador; paredes grossas demais pedem fluxo menor."],
   },
 
+  {
+    id: "porta_lata_logo", nome: "Porta-lata abaulado com logo", resumo: "Estilo copo térmico, sem alça, pra sleek, lata e latão. O logo sai numa placa separada pra colar — sem AMS.", icone: "🥫",
+    logo: "cores", resImagem: 700,
+    partes: [{ id: "corpo", nome: "Copo", cor: "#f2efe8" }, { id: "placa", nome: "Placa — fundo", cor: "#f2efe8" },
+             { id: "cor1", nome: "Placa — cor 1 do logo", cor: "#c8a46a" }, { id: "cor2", nome: "Placa — cor 2 do logo", cor: "#d01415" }, { id: "cor3", nome: "Placa — cor 3 do logo", cor: "#2472ff" }],
+    grupos: { placa: "Placa do logo", cor1: "Placa do logo", cor2: "Placa do logo", cor3: "Placa do logo" },
+    partesSe: { cor2: (p) => p.ncores >= 2, cor3: (p) => p.ncores >= 3 },
+    exemplo: { logo: "exemplos/escudo-exemplo.png" },
+    campos: [
+      escolha("tamanho", "Lata", [["sleek", "350 ml sleek (fina e alta: água com gás, Mamba)"], ["350", "350 ml (lata comum)"], ["473", "473 ml (latão)"]], "350"),
+      num("diametro_lata", "Diâmetro da lata (mm) — 0 = padrão", 0, 0, 80, 0.1, "Padrão: 58,2 na sleek e 66,2 na lata e no latão. Meça a sua com paquímetro se quiser justo."),
+      num("ajuste_altura", "Ajuste da altura (mm)", 0, -30, 30, 1),
+      num("barriga", "Abaulado (mm)", 1.2, 0, 3, 0.2, "Quanto o meio do copo é mais largo que a boca e o pé."),
+      num("friso", "Friso do pé (mm do chão, 0 = sem)", 16, 0, 40, 1, "Pra fazer o pé em outra cor (como cortiça), troque o filamento nessa altura: o friso esconde a emenda."),
+      imagem("logo", "Logo (imagem)", "Fundo preto, branco ou transparente: o fundo sai sozinho e cada cor do logo vira um degrau da placa."),
+      escolha("cores", "Cores do logo", [["1", "1 cor"], ["2", "2 cores"], ["3", "3 cores"]], "1"),
+      num("tolerancia", "Tolerância do fundo", 0.2, 0.05, 0.6, 0.05, "Partes do logo sumindo? Diminua. Sujeira do fundo aparecendo? Aumente."),
+      num("logo_largura", "Largura do logo (mm) — 0 = automático", 0, 0, 90, 1, "Automático: 44 na sleek e 50 na lata e no latão (o copo tem a volta pra curvar a placa)."),
+      escolha("formato", "Formato da placa", [["contorno", "Contorno do logo"], ["oval", "Oval"], ["redondo", "Redondo"], ["retangulo", "Retângulo arredondado"]], "contorno"),
+      num("borda", "Margem da placa (mm)", 2, 0, 10, 0.5, "Contorno com margem 0 = só o logo recortado, sem fundo aparente."),
+      num("unir", "Unir partes do contorno (% da largura)", 4, 0, 20, 0.5, "Junta letras soltas numa placa só."),
+    ],
+    dicas: ["Copo: imprima em pé, sem suporte. Pra pé de outra cor, no fatiador adicione “trocar filamento” (pausa) na camada do friso.",
+      "Placa: imprima deitada. Cada cor do logo está numa altura: na barra de camadas do Bambu/Orca, clique com o direito → “Trocar filamento” no começo de cada cor (o aviso mostra as alturas). Com AMS, é só imprimir.",
+      "A placa é fina (1 mm) pra curvar: aqueça uns segundos com secador e pressione contra o copo (com a lata dentro). Cole com cola instantânea gel, cola de contato ou fita dupla face fina.",
+      "Pra ficar como o copo térmico da foto: copo branco/creme, pé em PLA “madeira” ou cortiça, logo dourado ou preto com margem 0."],
+  },
   {
     id: "letreiro_logo", nome: "Letreiro LED do logo", resumo: "Caixa de luz no formato do seu logo, nas cores dele, a partir de uma foto. Divide em placas pra mesas pequenas.", icone: "💡",
     logo: "cores", resImagem: 900,
