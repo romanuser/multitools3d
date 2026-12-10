@@ -25,6 +25,8 @@ logo = []; lw = 60; lh = 60;   // emblema vetorizado (desenho escuro = cor 2)
 silhueta = [];             // contorno de fora do escudo (mesma escala do desenho)
 formato_emblema = "contorno";   // contorno (o da imagem) | redondo | escudo | escudo_reto | oval
 borda_emblema = 1.5;       // aro da base em volta do desenho
+// modo: multicor = copo inteiro pra AMS · pecas = copo + anéis separados pra imprimir em 1 cor e colar
+modo = "multicor";
 parte = "principal";
 $fn = 160;
 
@@ -149,7 +151,31 @@ module base2d() {
   else formato2d(formato_emblema);
 }
 
-if (parte == "principal") principal();
-else if (parte == "faixas") faixas_cor2();
+// ---------- modo PEÇAS PRA COLAR ----------
+// O copo fica com a parede rebaixada (degrau) onde vão as faixas; cada faixa é um anel separado.
+// Faixas de baixo entram pelo fundo (primeiro a de cima do grupo); a borda entra por cima. Param no degrau.
+ANEL_E = 2.2;                         // quanto a parede é rebaixada nas faixas
+FOLGA_ANEL = 0.2;                     // folga de cada lado (pra cola)
+FOLGA_ALT = 0.1;                      // cada anel um pouquinho mais baixo que a faixa
+Rc = R - ANEL_E;                      // raio do copo nas faixas
+module zona_p(f) let (z0 = f[0] <= 0 ? -1 : f[0], z1 = f[0] + faixa_alt >= altura ? altura + 1 : f[0] + faixa_alt)
+  translate([0, 0, z0]) cylinder(r = R + 10, h = z1 - z0);
+module principal_pecas() difference() {
+  union() { corpo_bruto(); textura3d(); }
+  for (f = faixas) difference() { zona_p(f); translate([0, 0, -2]) cylinder(r = Rc, h = altura + 4); }
+}
+// anel de uma faixa, já deitado na mesa (z = 0), com a escrita em relevo
+module anel_peca(f) translate([0, 0, -f[0]]) union() {
+  anel(f[0], Rc + FOLGA_ANEL, R + f[4], faixa_alt - FOLGA_ALT);
+  intersection() { letras_relevo(f); translate([0, 0, f[0]]) cylinder(r = R + 20, h = faixa_alt - FOLGA_ALT); }
+}
+RMAX = R + SAI + 2 * escada + RELEVO_TXT + 1;
+module aneis(c) let (rs = [for (f = faixas) if (f[1] == c) f], passo = 2 * RMAX + 6)
+  for (i = [0 : len(rs) - 1]) translate([(i % 2) * passo, -floor(i / 2) * passo, 0]) anel_peca(rs[i]);
+
+if (parte == "principal") { if (modo == "pecas") principal_pecas(); else principal(); }
+else if (parte == "faixas") { if (modo != "pecas") faixas_cor2(); }
+else if (parte == "aneis1" && modo == "pecas") aneis(1);
+else if (parte == "aneis2" && modo == "pecas") aneis(2);
 else if (parte == "emblema_base") linear_extrude(0.8) base2d();
 else if (parte == "emblema_detalhes") translate([0, 0, 0.8]) linear_extrude(0.6) intersection() { offset(r = -0.4) base2d(); emblema_desenho(); }

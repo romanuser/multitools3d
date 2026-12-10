@@ -57,5 +57,10 @@ main{position:relative;display:flex;flex-direction:column;min-width:0}
 <script src="vendor/d3-array.min.js"></script>
 <script src="vendor/d3-contour.min.js"></script>
 <script type="module" src="app.js"></script>
+<script>
+  // se o app.js não carregar (arquivo faltando/desatualizado no servidor), avisa em vez de ficar preso no "Carregando"
+  window.addEventListener("error", (e) => { const s = document.getElementById("status"); if (s && /Carregando/.test(s.textContent)) s.textContent = "Erro ao carregar o Criador: " + (e.message || e.filename || "arquivo faltando") + " — atualize com Ctrl+Shift+R."; }, true);
+  setTimeout(() => { const s = document.getElementById("status"); const lista = document.querySelector("#modelos, .modelos"); if (s && /Carregando/.test(s.textContent) && !(lista && lista.children.length)) s.textContent = "O Criador não carregou. Atualize com Ctrl+Shift+R; se continuar, algum arquivo da pasta criador-3d está faltando no servidor."; }, 20000);
+</script>
 </body>
 </html>
