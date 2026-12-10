@@ -399,7 +399,8 @@ function receber(data) {
     // alturas da troca de filamento na placa (uma cor por camada) e no pé do copo
     const P = paramsAtual, n = Number(P.ncores || 1), f = (x) => x.toFixed(1).replace(".", ",");
     const trocas = Array.from({ length: n }, (_, i) => `cor ${i + 1} em ${f(1 + 0.6 * i)} mm`).join(", ");
-    aviso += ` · placa: troque o filamento — ${trocas}` + (Number(P.friso) > 0 ? ` · copo: pé até ${P.friso} mm (friso)` : "");
+    if (P.modo === "placa") aviso += ` · placa: troque o filamento — ${trocas}` + (Number(P.friso) > 0 ? ` · copo: pé até ${P.friso} mm (friso)` : "");
+    else aviso += ` · AMS: copo, pé e ${n} cor${n > 1 ? "es" : ""} do logo num objeto só`;
   }
   if (modelo.checarPedacos && !(Number(paramsAtual.borda) > 0)) {
     const r = resultado.find((x) => x.parte === "letras");

@@ -1,7 +1,9 @@
-// Porta-lata abaulado (estilo térmico), sem alça, com PLACA DO LOGO separada — modelo próprio do Multiferramenta 3D
-// Sem AMS: o copo sai numa cor só (pé em outra cor = 1 troca de filamento na altura do friso) e a placa
-// do logo é impressa deitada, com cada cor do logo numa altura (troca de filamento por camada), e colada no copo.
-// Peças: "corpo" (copo) · "placa" (fundo da placa) · "cor1", "cor2", "cor3" (cores do logo, em degraus de altura)
+// Porta-lata abaulado (estilo térmico), sem alça, com LOGO — modelo próprio do Multiferramenta 3D
+// modo "ams":   logo embutido no copo, rente à superfície, cada cor numa peça (AMS). Pé em outra cor ("pe").
+//               Peças: "corpo" · "pe" · "logo1", "logo2", "logo3"
+// modo "placa": sem AMS. Copo numa cor só + placa do logo impressa deitada (cada cor numa altura) pra colar.
+//               Peças: "corpo" · "placa" · "cor1", "cor2", "cor3"
+modo = "ams";
 diametro_lata = 66.2;      // diâmetro da lata
 altura = 104;              // altura do porta-lata
 folga = 0.5;               // folga de cada lado
@@ -16,6 +18,8 @@ formato = "contorno";      // contorno (segue o logo) | oval | redondo | retangu
 borda = 2;                 // margem da placa em volta do logo
 placa_esp = 1.0;           // espessura da placa (fina pra curvar no copo)
 relevo = 0.6;              // altura de cada cor do logo acima da anterior
+prof_logo = 0.8;           // AMS: profundidade do logo embutido
+logo_atras = false;        // AMS: repetir o logo atrás
 r1 = []; r2 = []; r3 = []; silhueta = [];
 lw = 60; lh = 60; ncores = 1;
 parte = "corpo";
@@ -63,7 +67,28 @@ module placa2d() {
 module cor3d(i) if (i <= ncores) translate([0, 0, placa_esp + relevo * (i - 1)]) linear_extrude(relevo)
   intersection() { union() for (j = [i : ncores]) cor2d(j); offset(delta = -0.01) placa2d(); }
 
-if (parte == "corpo") copo();
+// ---------- modo AMS: logo embutido, enrolado na curva do copo ----------
+zc = friso + (H - friso) / 2;
+RL = rx(zc);
+FATIA = 1.0;
+module miolo() rotate_extrude() polygon(concat([[0, -1]], [for (z = [-1 : 2 : H + 1]) [rx(z) - prof_logo, z]], [[0, H + 1]]));
+module enrolado(i) for (lado = logo_atras ? [0, 180] : [0]) rotate([0, 0, lado])
+  for (x0 = [-W / 2 - 1 : FATIA : W / 2 + 1]) let (xc = x0 + FATIA / 2)
+    rotate([0, 0, xc / RL * 180 / PI]) translate([0, 0, zc]) rotate([90, 0, 0])
+      linear_extrude(RL + 10) translate([-xc, 0])
+        intersection() { cor2d(i); translate([x0 - 0.01, -500]) square([FATIA + 0.02, 1000]); }
+module embutido(i) if (i <= ncores) intersection() { difference() { copo(); miolo(); } enrolado(i); }
+module logos() for (i = [1 : ncores]) embutido(i);
+module pe() intersection() { copo(); translate([0, 0, -1]) cylinder(r = R + barriga + 5, h = friso + 1); }
+
+if (modo == "ams") {
+  if (parte == "corpo") difference() { copo(); if (friso > 0) pe(); logos(); }
+  else if (parte == "pe") { if (friso > 0) difference() { pe(); logos(); } }
+  else if (parte == "logo1") embutido(1);
+  else if (parte == "logo2") embutido(2);
+  else if (parte == "logo3") embutido(3);
+}
+else if (parte == "corpo") copo();
 else if (parte == "placa") linear_extrude(placa_esp) placa2d();
 else if (parte == "cor1") cor3d(1);
 else if (parte == "cor2") cor3d(2);
