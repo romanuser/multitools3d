@@ -22,6 +22,8 @@ type Order = {
   production_minutes: number | null;
   shipping_days: number | null;
   is_pickup: boolean | null;
+  customer_address?: string | null;
+  shipping_label?: string | null;
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -93,6 +95,28 @@ function OrderRow({ order }: { order: Order }) {
           {order.customer_phone && <p className="text-xs text-ink-muted">{order.customer_phone}</p>}
         </div>
         <p className="text-sm font-spec text-ink">{money(order.total)}</p>
+      </div>
+
+      <div className="mt-2 text-xs">
+        {order.is_pickup ? (
+          <p className="text-ink">📍 Retirada no local</p>
+        ) : order.customer_address ? (
+          <div className="flex items-start gap-2">
+            <p className="text-ink whitespace-pre-line flex-1">
+              📦 {order.shipping_label ? <span className="text-ink-muted">{order.shipping_label} · </span> : null}
+              {order.customer_address}
+            </p>
+            <button
+              type="button"
+              onClick={() => navigator.clipboard?.writeText(`${order.customer_name}\n${order.customer_address}`)}
+              className="text-amber hover:underline underline-offset-2 shrink-0"
+            >
+              Copiar
+            </button>
+          </div>
+        ) : (
+          <p className="text-danger">Sem endereço de entrega — fale com o cliente.</p>
+        )}
       </div>
 
       <div className="mt-2 space-y-0.5">

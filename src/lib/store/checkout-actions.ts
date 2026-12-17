@@ -33,6 +33,12 @@ export async function checkoutStoreCart(
 
   if (!customerName) return { error: "Informe seu nome." };
   if (!customerEmail) return { error: "Informe seu e-mail." };
+  if (customerPhone.replace(/\D/g, "").length < 10) return { error: "Informe seu WhatsApp com DDD." };
+  if (!isPickup) {
+    if (!shippingLabel) return { error: "Calcule e escolha o frete." };
+    if (!/CEP \d{5}-\d{3}/.test(customerAddress) || customerAddress.length < 20)
+      return { error: "Preencha o endereço de entrega completo (rua, número, bairro, cidade e CEP)." };
+  }
 
   let cart: { productId: string; quantity: number; color?: string | null; customized?: boolean }[] = [];
   try {

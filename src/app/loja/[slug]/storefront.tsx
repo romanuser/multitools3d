@@ -475,6 +475,33 @@ function CheckoutModal({
   const [selectedQuote, setSelectedQuote] = useState<number | null>(null);
   const [shippingLoading, setShippingLoading] = useState(false);
   const [shippingError, setShippingError] = useState("");
+  // endereço de entrega (preenchido pelo CEP quando der)
+  const [end, setEnd] = useState({ rua: "", numero: "", complemento: "", bairro: "", cidade: "", uf: "" });
+  const setE = (k: keyof typeof end, v: string) => setEnd((e) => ({ ...e, [k]: v }));
+  const cepFmt = cep.replace(/\D/g, "").replace(/^(\d{5})(\d{3})$/, "$1-$2");
+  const enderecoCompleto = [
+    [end.rua, end.numero].filter(Boolean).join(", ") + (end.complemento ? ` — ${end.complemento}` : ""),
+    [end.bairro, [end.cidade, end.uf].filter(Boolean).join("/")].filter(Boolean).join(" — "),
+    cepFmt ? `CEP ${cepFmt}` : "",
+  ].filter(Boolean).join("\n");
+  const enderecoOk = !!(end.rua.trim() && end.numero.trim() && end.bairro.trim() && end.cidade.trim() && cep.replace(/\D/g, "").length === 8);
+
+  async function buscarCep(digits: string) {
+    try {
+      const r = await fetch(`https://viacep.com.br/ws/${digits}/json/`);
+      const d = await r.json();
+      if (d && !d.erro)
+        setEnd((e) => ({
+          ...e,
+          rua: e.rua || d.logradouro || "",
+          bairro: e.bairro || d.bairro || "",
+          cidade: d.localidade || e.cidade,
+          uf: d.uf || e.uf,
+        }));
+    } catch {
+      // sem internet pro ViaCEP: o cliente preenche na mão
+    }
+  }
 
   const shippingPrice = isPickup ? 0 : quotes?.find((q) => q.id === selectedQuote)?.price ?? 0;
   const grandTotal = total + shippingPrice;
@@ -491,6 +518,7 @@ function CheckoutModal({
     }
     setShippingLoading(true);
     setShippingError("");
+    buscarCep(digits);
     setQuotes(null);
     setSelectedQuote(null);
 
@@ -688,21 +716,34 @@ function CheckoutModal({
             <input type="email" name="customerEmail" required className="input" />
           </label>
           <label className="block">
-            <span className="block text-sm text-ink-muted mb-1">WhatsApp (opcional)</span>
-            <input name="customerPhone" className="input" />
+            <span className="block text-sm text-ink-muted mb-1">WhatsApp{isPickup ? " (pra combinar a retirada)" : ""}</span>
+            <input name="customerPhone" required inputMode="tel" placeholder="(00) 00000-0000" className="input" />
           </label>
           {!isPickup && (
-            <label className="block">
-              <span className="block text-sm text-ink-muted mb-1">Endereço de entrega</span>
-              <textarea name="customerAddress" rows={2} className="input" placeholder="Rua, número, bairro, cidade" />
-            </label>
+            <fieldset className="space-y-2">
+              <legend className="block text-sm text-ink-muted mb-1">
+                Endereço de entrega {cepFmt && <span className="font-spec">· CEP {cepFmt}</span>}
+              </legend>
+              {!cepFmt && <p className="text-xs text-danger">Calcule o frete com o seu CEP acima primeiro.</p>}
+              <input value={end.rua} onChange={(e) => setE("rua", e.target.value)} required placeholder="Rua / avenida" className="input" />
+              <div className="grid grid-cols-[1fr_2fr] gap-2">
+                <input value={end.numero} onChange={(e) => setE("numero", e.target.value)} required placeholder="Número" className="input" />
+                <input value={end.complemento} onChange={(e) => setE("complemento", e.target.value)} placeholder="Complemento (opcional)" className="input" />
+              </div>
+              <input value={end.bairro} onChange={(e) => setE("bairro", e.target.value)} required placeholder="Bairro" className="input" />
+              <div className="grid grid-cols-[3fr_1fr] gap-2">
+                <input value={end.cidade} onChange={(e) => setE("cidade", e.target.value)} required placeholder="Cidade" className="input" />
+                <input value={end.uf} onChange={(e) => setE("uf", e.target.value.toUpperCase().slice(0, 2))} required placeholder="UF" className="input" />
+              </div>
+              <input type="hidden" name="customerAddress" value={enderecoCompleto} />
+            </fieldset>
           )}
 
           {state?.error && <p className="text-sm text-danger">{state.error}</p>}
 
           <button
             type="submit"
-            disabled={pending}
+            disabled={pending || (!isPickup && (!chosenQuote || !enderecoOk))}
             className="w-full bg-amber text-on-accent font-medium rounded-full py-3 text-sm disabled:opacity-50"
           >
             {pending ? "Gerando pagamento…" : "Ir para o pagamento"}

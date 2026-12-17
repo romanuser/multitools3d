@@ -40,6 +40,7 @@ export function ReceiptSwitcher({
   totalLabel,
   balanceDue,
   paymentLines,
+  customerAddress,
 }: {
   orderId: string;
   storeName: string;
@@ -68,6 +69,7 @@ export function ReceiptSwitcher({
   totalLabel?: string;
   balanceDue?: number;
   paymentLines?: string[];
+  customerAddress?: string | null;
 }) {
   const [format, setFormat] = useState<"bonito" | "cupom">(() => {
     if (typeof window === "undefined") return "bonito";
@@ -138,6 +140,7 @@ export function ReceiptSwitcher({
           customerDocument={customerDocument}
           notes={notes}
           hideBack={hideBack}
+          customerAddress={customerAddress}
           totalLabel={totalLabel}
           balanceDue={balanceDue}
           paymentLines={paymentLines}

@@ -45,6 +45,7 @@ export function ReceiptView({
   totalLabel = "Total pago",
   balanceDue,
   paymentLines = [],
+  customerAddress,
 }: {
   orderId: string;
   storeName: string;
@@ -72,6 +73,7 @@ export function ReceiptView({
   totalLabel?: string;
   balanceDue?: number;
   paymentLines?: string[];
+  customerAddress?: string | null;
 }) {
   const deliveryEstimate = formatDeliveryEstimate(productionMinutes || 0, shippingDays ?? null, !!isPickup);
   return (
@@ -111,6 +113,16 @@ export function ReceiptView({
             {customerDocument && <p className="text-ink-muted">{customerDocument}</p>}
             {customerPhone && <p className="text-ink-muted">{customerPhone}</p>}
             {customerEmail && <p className="text-ink-muted">{customerEmail}</p>}
+            {isPickup ? (
+              <p className="text-ink mt-2">Retirada no local</p>
+            ) : customerAddress ? (
+              <div className="mt-2">
+                <p className="text-xs text-ink-muted mb-0.5">Entregar em</p>
+                <p className="text-ink whitespace-pre-line">{customerAddress}</p>
+              </div>
+            ) : shippingLabel ? (
+              <p className="text-danger text-xs mt-2">Cliente não informou o endereço</p>
+            ) : null}
           </div>
           <div className="sm:text-right">
             <p className="text-xs text-ink-muted mb-1">{statusLabel}</p>
